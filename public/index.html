@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Instagram 댓글 추출기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f0f2f5;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #4f46e5; /* indigo-600 */
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .hidden-textarea {
+            position: absolute;
+            left: -9999px;
+            top: 0;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+    <div class="w-full max-w-2xl mx-auto bg-white rounded-2xl shadow-lg p-8 md:p-10">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-800">Instagram 댓글 추출기</h1>
+            <p class="text-gray-500 mt-2">계정의 최신 게시물 30개에서 모든 댓글을 추출하여 CSV 파일로 저장합니다.</p>
+        </div>
+        
+        <div class="space-y-4">
+            <div>
+                <label for="instagramUrl" class="block text-sm font-medium text-gray-700 mb-1">Instagram 계정 URL</label>
+                <input type="text" id="instagramUrl" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500" placeholder="https://www.instagram.com/username/">
+            </div>
+        </div>
+
+        <div class="mt-6 flex items-center justify-center">
+            <input id="confirmCheckbox" type="checkbox" class="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded">
+            <label for="confirmCheckbox" class="ml-2 flex items-center text-sm text-gray-900 select-none cursor-pointer">
+                팬딩이와 LS팀의 무궁한 발전을 믿으시나요?
+                <img src="https://raw.githubusercontent.com/miyako-fanding/image-storage/main/%ED%8C%AC%EB%94%A9%EC%9D%B4(%EB%88%84%EB%81%BC).png" alt="팬딩이" class="h-10 w-10 ml-2">
+            </label>
+        </div>          
+        
+        <div class="mt-4 p-4 bg-gray-50 rounded-lg text-center border border-gray-200">
+            <div class="flex items-center justify-center">
+                 <a href="https://chatgpt.com/" target="_blank" class="text-sm text-indigo-600 hover:underline font-medium">chatGPT</a>에 붙여넣을 분석 프롬프트 복사하기 (클릭)
+                 <button id="copyPromptButton" class="ml-4 bg-gray-200 text-gray-800 text-xs font-bold py-1 px-3 rounded-md hover:bg-gray-300 transition-all">복사</button>
+            </div>
+        </div>
+
+        <div class="mt-8">
+            <button id="startButton" class="w-full bg-indigo-600 text-white font-bold py-3 px-4 rounded-lg transition-all duration-200 flex items-center justify-center disabled:bg-gray-400 disabled:cursor-not-allowed" disabled>
+                <span id="buttonText">댓글 추출 시작</span>
+                <div id="loader" class="loader hidden ml-3"></div>
+            </button>
+        </div>
+
+        <div id="status" class="mt-6 text-center text-gray-600 h-12"></div>
+        <div class="mt-4 text-center">
+            <button id="downloadButton" class="hidden bg-green-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-all duration-200">
+                CSV 파일 다운로드
+            </button>
+        </div>
+    </div>
+
+    <textarea id="promptText" class="hidden-textarea" readonly>[프롬프트] 인스타그램 댓글 기반 고객 니즈 분석 및 콘텐츠 전략 제안 (v2.0)
+    [ROLE]
+    당신은 최고의 CRM(고객 관계 관리) 및 데이터 분석 전문가입니다. 고객의 목소리에서 핵심 니즈를 파악하고, 이를 바탕으로 성공적인 비즈니스 전략을 제안하는 능력이 탁월합니다.
+    [OBJECTIVE]
+    인스타그램 크리에이터 및 브랜드에게 새로운 비즈니스 모델(예: 공동구매, 유료 구독) 및 콘텐츠 전략을 제안하는 것을 목표로 합니다. 우리의 제안이 단순한 감이 아닌, 팔로워들의 실제 데이터에 기반한 것임을 입증하여 제안의 설득력을 극대화해야 합니다.
+    [CONTEXT]
+    첨부된 파일은 특정 인스타그램 계정의 게시물 댓글 데이터입니다. 이 댓글들을 분석하여 팔로워들이 가장 빈번하고 절실하게 호소하는 문제점과 니즈가 무엇인지 파악해야 합니다. 이 분석 결과는 제안서의 핵심 근거 자료로 사용될 것입니다.
+    [INPUT DATA]
+    인스타그램 게시물 댓글 데이터가 포함된 CSV 파일.
+    [CORE TASK]
+    첨부된 댓글 데이터에서 오직 팔로워(팬)의 댓글만을 분석하여, 아래 명시된 형식에 따라 '고객 니즈 분석 매트릭스'를 작성해 주세요.
+    ⭐ [중요 분석 조건] ⭐
+    계정 운영자의 댓글 제외: 데이터의 정확성을 위해, 계정 운영자가 직접 작성한 댓글이나 팔로워 질문에 답변하는 대댓글은 반드시 분석 대상에서 제외해야 합니다. 분석은 팔로워의 순수한 니즈 파악에만 집중합니다. CSV 파일 명의 "instagram_comments_"의 _ 뒤의 계정 운영자 아이디를 체크하세요.
+    [OUTPUT FORMAT]
+    1. 제목: 고객 니즈 분석 매트릭스
+    2. 매트릭스 테이블: 아래 5개의 컬럼을 반드시 포함하여 표 형식으로 작성해 주세요.
+    | 빈도 순위 | 핵심 문제/콘텐츠 요청 | 빈도수 (건수/%) | 대표 댓글 인용 | 내재된 니즈 |
+    | :--- | :--- | :--- | :--- | :--- |
+    3. 분석 결과 및 제안: 매트릭스 작성 후, 분석 결과를 요약하고 이를 바탕으로 제안할 수 있는 새로운 비즈니스 모델 또는 콘텐츠 아이디어를 2~3가지 구체적으로 제시해 주세요.
+    [STEP-BY-STEP-INSTRUCTIONS]
+    1. 데이터 필터링: CSV 파일 명의 "instagram_comments_"의 _ 뒤의 계정 운영자 아이디 값을 기준으로 계정 운영자의 아이디를 먼저 파악합니다. 그 후, 'ownerUsername'이 운영자의 아이디와 일치하는 모든 댓글과 대댓글을 분석 대상에서 완전히 제외합니다.
+    2. 데이터 분석: 필터링된 팔로워 댓글 데이터를 전체적으로 분석하여, 팔로워들이 주로 언급하는 질문, 요청사항, 칭찬, 불만 등의 핵심 키워드와 주제를 파악합니다.
+    3. 카테고리화: 파악된 주제들을 의미 있는 단위로 그룹화하여 '핵심 문제/콘텐츠 요청' 카테고리를 생성합니다. (예: 제품 정보 문의, 배송 관련 불만, 콘텐츠 아이디어 제안 등)
+    4. 빈도수 계산: 각 카테고리에 해당하는 댓글의 **총 개수(건수)**와 전체 댓글에서 차지하는 **비율(%)**을 계산합니다.
+    5. 순위 결정: 계산된 빈도수를 기준으로 가장 많이 언급된 순서대로 '빈도 순위'를 매깁니다.
+    6. 대표 댓글 선정: 각 카테고리의 특징과 문제점을 가장 잘 보여주는 실제 팔로워 댓글을 하나씩 선정하여 '대표 댓글 인용' 항목에 기입합니다.
+    7. 내재된 니즈 추론: 각 카테고리의 댓글에 담긴 표면적인 질문을 넘어, 팔로워들이 근본적으로 원하는 것이 무엇인지(예: 구매 결정에 대한 확신, 브랜드와의 유대감 형성, 정보 습득의 용이성 등)를 추론하여 '내재된 니즈' 항목에 작성합니다.
+    8. 결과물 생성: 위의 단계에서 도출된 내용을 종합하여 최종 '고객 니즈 분석 매트릭스'를 완성하고, 그 후에 '분석 결과 및 제안'을 논리적으로 서술합니다.
+    [TONE & STYLE]
+    - 전문가적이고 신뢰감을 주는 톤
+    - 데이터에 기반한 객관적인 사실을 전달
+    - 제안 부분은 설득력 있고 실행 가능한 아이디어로 구성
+    </textarea>
+    
+    <script>
+        // (변경) apiTokenInput 관련 코드 모두 삭제
+        const instagramUrlInput = document.getElementById('instagramUrl');
+        const confirmCheckbox = document.getElementById('confirmCheckbox');
+        const startButton = document.getElementById('startButton');
+        const downloadButton = document.getElementById('downloadButton');
+        const statusDiv = document.getElementById('status');
+        const loader = document.getElementById('loader');
+        const buttonText = document.getElementById('buttonText');
+        const copyPromptButton = document.getElementById('copyPromptButton');
+        
+        // (변경) Actor ID 상수들은 서버로 이동했으므로 삭제
+        
+        let allCommentsData = [];
+        let accountName = '';
+
+        confirmCheckbox.addEventListener('change', () => {
+            startButton.disabled = !confirmCheckbox.checked;
+        });
+
+        copyPromptButton.addEventListener('click', () => {
+            const promptTextarea = document.getElementById('promptText');
+            promptTextarea.select();
+            promptTextarea.setSelectionRange(0, 99999); 
+            try {
+                document.execCommand('copy');
+                copyPromptButton.textContent = '복사 완료!';
+                setTimeout(() => { copyPromptButton.textContent = '복사'; }, 2000);
+            } catch (err) { console.error('클립보드 복사 실패:', err); }
+            window.getSelection().removeAllRanges();
+        });
+
+        // (변경) startButton의 click 이벤트 핸들러 전체 변경
+        startButton.addEventListener('click', async () => {
+            const accountUrl = instagramUrlInput.value.trim();
+
+            if (!accountUrl || !isValidInstagramUrl(accountUrl)) {
+                updateStatus('올바른 인스타그램 계정 URL을 입력해주세요.', 'error');
+                return;
+            }
+
+            resetUI();
+            setLoading(true);
+            updateStatus('서버에 댓글 추출을 요청하는 중입니다...');
+
+            try {
+                // 백엔드 API(/api/get-comments)에 POST 요청을 보냅니다.
+                const response = await fetch('/api/get-comments', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ instagramUrl: accountUrl }),
+                });
+
+                // 서버 응답이 성공적이지 않으면 에러를 처리합니다.
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `서버 에러: ${response.status}`);
+                }
+
+                // 성공적으로 데이터를 받으면 JSON으로 파싱합니다.
+                const data = await response.json();
+                
+                allCommentsData = data.comments;
+                accountName = data.accountName;
+
+                if (!allCommentsData || allCommentsData.length === 0) {
+                    updateStatus('추출된 댓글이 없습니다.', 'info');
+                    return; // 정상 종료
+                }
+                
+                updateStatus(`총 ${allCommentsData.length}개의 댓글 수집 완료!`, 'success');
+                downloadButton.classList.remove('hidden');
+
+            } catch (error) {
+                console.error('Error:', error);
+                updateStatus(`오류 발생: ${error.message}`, 'error');
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        // (변경) runApifyActor, getDatasetItems 함수 완전 삭제
+
+        downloadButton.addEventListener('click', () => {
+            if (allCommentsData.length > 0) {
+                downloadCSV(allCommentsData, accountName);
+            }
+        });
+
+        function resetUI() {
+            allCommentsData = [];
+            downloadButton.classList.add('hidden');
+            statusDiv.innerHTML = '';
+        }
+
+        function setLoading(isLoading) {
+            startButton.disabled = isLoading;
+            loader.classList.toggle('hidden', !isLoading);
+            buttonText.textContent = isLoading ? '추출 중...' : '댓글 추출 시작';
+            if (!isLoading) {
+                startButton.disabled = !confirmCheckbox.checked;
+            }
+        }
+        
+        function isValidInstagramUrl(url) {
+            return /^(https?:\/\/)?(www\.)?instagram\.com\/[a-zA-Z0-9._]+\/?$/.test(url);
+        }
+
+        // (변경) getAccountNameFromUrl 함수는 서버 로직으로 이동했으므로 삭제
+
+        function updateStatus(message, type = 'info') {
+            statusDiv.textContent = message;
+            const classMap = {
+                success: 'text-green-600 font-semibold',
+                error: 'text-red-600 font-semibold',
+                info: 'text-gray-600',
+            };
+            statusDiv.className = `mt-6 text-center h-12 ${classMap[type] || classMap.info}`;
+        }
+        
+        function downloadCSV(data, filenamePrefix) {
+            const headers = ['ownerUsername', 'username', 'text', 'likesCount', 'timestamp'];
+            
+            const formatField = (field) => {
+                if (field === null || field === undefined) {
+                    return '""';
+                }
+                const cleanedString = field.toString()
+                    .replace(/(\r\n|\n|\r)/gm, " ") 
+                    .replace(/"/g, '""');
+                return `"${cleanedString}"`;
+            };
+
+            const csvContent = [
+                headers.join(','),
+                ...data.map(row => headers.map(header => formatField(row[header])).join(','))
+            ].join('\n');
+            
+            const BOM = '\uFEFF';
+            const blob = new Blob([BOM + csvContent], { type: 'text/csv;charset=utf-8;' });
+            
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            link.setAttribute('href', url);
+            link.setAttribute('download', `instagram_comments_${filenamePrefix}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+    </script>
+</body>
+</html>
