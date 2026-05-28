@@ -6,7 +6,10 @@ const { ApifyClient } = require('apify-client'); // Apify 클라이언트 추가
 
 // 2. Express 애플리케이션 및 Apify 클라이언트 초기화
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+const POST_SCRAPER_ACTOR = 'apify/instagram-post-scraper';
+const COMMENT_SCRAPER_ACTOR = 'apify/instagram-comment-scraper';
+const COMMENT_RESULTS_LIMIT = Number(process.env.COMMENT_RESULTS_LIMIT || 10000);
 
 // .env 파일에서 API 토큰을 안전하게 불러옵니다.
 const APIFY_TOKEN = process.env.APIFY_API_TOKEN;
@@ -31,31 +34,39 @@ app.post('/api/get-comments', async (req, res) => {
         return res.status(400).json({ error: '올바른 인스타그램 URL을 입력해주세요.' });
     }
 
-    const accountName = instagramUrl.match(/instagram\.com\/([a-zA-Z0-9._]+)/)[1].replace(/\/$/, '');
+    const accountMatch = instagramUrl.match(/instagram\.com\/([a-zA-Z0-9._]+)/i);
+    const accountName = accountMatch?.[1]?.replace(/\/$/, '');
+    if (!accountName) {
+        return res.status(400).json({ error: '인스타그램 계정명을 URL에서 찾지 못했습니다.' });
+    }
+
     console.log(`[시작] ${accountName} 계정의 댓글 추출을 시작합니다.`);
 
     try {
         // --- 1단계: 게시물 URL 추출 ---
         console.log("1/3: 최신 게시물 URL 추출 중...");
         const postScraperInput = {
-            directUrls: [instagramUrl],
-            username: [accountName], // <<<<<<< ⭐️ 오류 수정된 부분 ⭐️
+            username: [accountName],
             resultsLimit: 30
         };
-        const postScraperRun = await apifyClient.actor('nH2AHrwxeTRJoN5hX').call(postScraperInput);
+        const postScraperRun = await apifyClient.actor(POST_SCRAPER_ACTOR).call(postScraperInput);
         const { items: posts } = await apifyClient.dataset(postScraperRun.defaultDatasetId).listItems();
         
         if (posts.length === 0) {
             console.log("게시물을 찾을 수 없습니다.");
-            return res.status(404).json({ message: '게시물 URL을 수집하지 못했습니다.' });
+            return res.status(404).json({ error: '게시물 URL을 수집하지 못했습니다.' });
         }
-        const postUrls = posts.map(item => item.url);
+        const postUrls = posts.map(item => item.url).filter(Boolean);
+        if (postUrls.length === 0) {
+            console.log("게시물 데이터에는 URL이 없습니다.");
+            return res.status(404).json({ error: '게시물 데이터에서 URL을 찾지 못했습니다.' });
+        }
         console.log(`2/3: 게시물 URL ${postUrls.length}개 수집 완료.`);
 
         // --- 2단계: 댓글 수집 ---
         console.log("3/3: 댓글 수집 중... 시간이 소요될 수 있습니다.");
-        const commentScraperInput = { directUrls: postUrls, maxComments: 0 };
-        const commentScraperRun = await apifyClient.actor('SbK00X0JYCPblD2wp').call(commentScraperInput);
+        const commentScraperInput = { directUrls: postUrls, resultsLimit: COMMENT_RESULTS_LIMIT };
+        const commentScraperRun = await apifyClient.actor(COMMENT_SCRAPER_ACTOR).call(commentScraperInput);
         const { items: allCommentsData } = await apifyClient.dataset(commentScraperRun.defaultDatasetId).listItems();
         
         console.log(`[완료] 총 ${allCommentsData.length}개의 댓글을 성공적으로 수집했습니다.`);
@@ -66,7 +77,7 @@ app.post('/api/get-comments', async (req, res) => {
 
     } catch (error) {
         console.error('API 처리 중 오류 발생:', error);
-        res.status(500).json({ error: '서버 내부 오류가 발생했습니다. 잠시 후 다시 시도해주세요.' });
+        res.status(502).json({ error: `Apify 처리 중 오류가 발생했습니다: ${error.message}` });
     }
 });
 
